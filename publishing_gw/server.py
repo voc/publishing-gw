@@ -47,10 +47,11 @@ async def token_required(authorization: Optional[str] = Header(None)):
         token = jwt.decode(authorization.split(" ")[1], verify=True)
         return token
 
-    if authorization and authorization.startswith("Token "):
-        api_key = authorization.split(" ")[1]
-    if authorization and authorization.startswith("token="):
-        api_key = authorization.split("=")[1]
+    api_key = authorization or ''
+    if api_key.startswith("Token "):
+        api_key = api_key.split(" ")[1]
+    if api_key.startswith("token="):
+        api_key = api_key.split("=")[1]
 
     if not api_key:
         raise HTTPException(status_code=400, detail="Please provide an API key")
