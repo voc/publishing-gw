@@ -1,6 +1,8 @@
+from logging import Logger
 import os
 import logging
 import tomllib
+from subprocess import STDOUT
 from fastapi.encoders import jsonable_encoder
 import pydantic
 import uvicorn
@@ -260,6 +262,19 @@ def dev():
         pass
 
 
+def setup_logging(config):
+    import logging
+    import sys
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        stream=sys.stdout,
+    )
+    # config.logger.level = Logger.const_get(ENV['LOG_LEVEL'] ? ENV['LOG_LEVEL'].upcase : 'INFO')
+    # config.log_level = (ENV['LOG_LEVEL'] ? ENV['LOG_LEVEL'].downcase : 'info').to_sym
+
+
 def run(reload=False, log_level="info"):
     port = int(os.environ.get("PORT", 5005))
     config = uvicorn.Config(
@@ -268,10 +283,10 @@ def run(reload=False, log_level="info"):
         port=port,
         log_level=log_level,
         reload=reload,
+        logger=Logger.new(STDOUT),
     )
+    setup_logging(config)
     server = uvicorn.Server(config)
-    # TODO
-    # setup_logging()
     server.run()
 
 
