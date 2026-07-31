@@ -1,6 +1,7 @@
 import os
+import logging
+import tomllib
 from fastapi.encoders import jsonable_encoder
-import jwt
 import pydantic
 import uvicorn
 import pathlib
@@ -9,27 +10,77 @@ from fastapi import (
     Body,
     Depends,
     FastAPI,
+    Header,
     HTTPException,
     Path,
     UploadFile,
     File,
     Form,
-    Header,
 )
 from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.openapi.utils import get_openapi
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from requests.exceptions import HTTPError
 from typing import Optional
 from pydantic import BaseModel, TypeAdapter
 
 from publishing_gw import cdn, voctoweb
-
+from publishing_gw.auth import auth_required, has_write_access, get_security_schemes, init_swagger_ui, verify_auth_token
 from publishing_gw.config import config
 from publishing_gw.model import Conference, DetailedEvent
 
+logger = logging.getLogger(__name__)
+
+def get_version():
+    """Read version from pyproject.toml"""
+    pyproject_path = pathlib.Path(__file__).parent.parent / "pyproject.toml"
+    with open(pyproject_path, "rb") as f:
+        data = tomllib.load(f)
+    return data["tool"]["poetry"]["version"]
+
+
 app = FastAPI(
     title="c3voc Publishing Gateway",
-    description="simplify publishing of auxiliary content like slides, subtitles, and other addional metadata to the c3voc infrastructure",
-    version="0.2.0",
+    description="simplify publishing of auxiliary content like slides, subtitles, and other additional metadata to the c3voc infrastructure",
+    version=get_version(),
+    swagger_ui_parameters={
+        "deepLinking": True,
+        "persistAuthorization": True,
+    },
+    swagger_ui_init_oauth=init_swagger_ui()
 )
+
+
+def custom_openapi():
+    if app.openapi_schema:
+        return app.openapi_schema
+
+    openapi_schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+    )
+    openapi_schema.setdefault("components", {})["securitySchemes"] = get_security_schemes()
+
+    protected_operations = [
+        ("/api/{conference}/events/{guid}", "post"),
+        ("/api/{conference}/events/{guid}", "patch"),
+        ("/api/recordings", "post"),
+        ("/api/{conference}/events/{guid}/file", "put"),
+        ("/api/auth/me", "get"),
+        ("/api/auth/jwt", "get"),
+    ]
+
+    for path, method in protected_operations:
+        operation = openapi_schema.get("paths", {}).get(path, {}).get(method)
+        if operation is not None:
+            operation["security"] = [{"oidc": []}, {"oauth": []}, {"api_key": []}]
+
+    app.openapi_schema = openapi_schema
+    return app.openapi_schema
+
+app.openapi = custom_openapi
 
 
 def Error(message=None, status_code=400, detail=None):
@@ -37,27 +88,6 @@ def Error(message=None, status_code=400, detail=None):
         status_code=status_code,
         content={"errors": [{"message": message or detail or "unknown error"}]},
     )
-
-
-async def token_required(authorization: Optional[str] = Header(None)):
-    api_key = None
-
-    if authorization and authorization.startswith("Bearer "):
-        # TODO add support for Bearer token via sso.c3voc.de
-        token = jwt.decode(authorization.split(" ")[1], verify=True)
-        return token
-
-    api_key = authorization or ''
-    if api_key.startswith("Token "):
-        api_key = api_key.split(" ")[1]
-    if api_key.startswith("token="):
-        api_key = api_key.split("=")[1]
-
-    if not api_key:
-        raise HTTPException(status_code=400, detail="Please provide an API key")
-    if api_key not in config.allowed_keys:
-        raise HTTPException(status_code=403, detail="The provided API key is not valid")
-    return api_key
 
 
 @app.get("/", include_in_schema=False)
@@ -100,7 +130,10 @@ async def get_event(
     conference: str = Path(example="37c3"),
     guid: str = Path(example="b64fa58b-6f1c-45ef-8dd1-c09947f8a455"),
 ) -> DetailedEvent:
-    res = voctoweb.get(f"/public/events/{guid}")
+    try:
+        res = voctoweb.get(f"/public/events/{guid}", fail=True)
+    except HTTPError as e:
+        return Error(f'Upstream Error: {e}', status_code=404)
     return TypeAdapter(DetailedEvent).validate_python(res)
 
 
@@ -109,7 +142,7 @@ async def get_event(
     summary="Create or update event metadata, compatible with existing voctoweb private API",
 )
 async def upsert_event(
-    conference: str, guid: str, token: str = Depends(token_required)
+    conference: str, guid: str, token: dict = Depends(has_write_access())
 ):
 
     # ... (Adapt the request logic for FastAPI)
@@ -121,7 +154,7 @@ async def upsert_event(
     "/api/{conference}/events/{guid}",
     summary="Update event metadata, compatible with existing voctoweb private API",
 )
-async def patch_event(conference: str, guid: str, token: str = Depends(token_required)):
+async def patch_event(conference: str, guid: str, token: dict = Depends(has_write_access())):
     #
     # ... (Adapt the request logic for FastAPI)
     return Error(status_code=501, detail="Not implemented yet")
@@ -132,7 +165,7 @@ async def patch_event(conference: str, guid: str, token: str = Depends(token_req
     summary="Create or update recording metadata, compatible with existing voctoweb private API",
     tags=["legacy"],
 )
-async def recordings(payload: dict = Form(...), token: str = Depends(token_required)):
+async def recordings(payload: dict = Form(...), token: str = Depends(has_write_access())):
     # ... (Adapt the rest of the recordings function for FastAPI)
     return Error(status_code=501, detail="Not implemented yet")
 
@@ -159,7 +192,7 @@ async def create_or_update_file(
     guid: str = Path(examples=["b64fa58b-6f1c-45ef-8dd1-c09947f8a455"]),
     file: UploadFile = File(),  # example="b64fa58b-6f1c-45ef-8dd1-c09947f8a455.deu.vtt"),
     meta: str = Body(..., media_type="application/json"),
-    token: str = Depends(token_required),
+    token: dict = Depends(has_write_access()),
 ):
     if not file.filename.endswith(".vtt"):
         raise HTTPException(
@@ -172,7 +205,7 @@ async def create_or_update_file(
         raise HTTPException(detail=jsonable_encoder(e.errors()), status_code=422) from e
 
     # get legacy_id from voctoweb
-    event = voctoweb.get(f"/public/events/{guid}")
+    event = voctoweb.get(f"/public/events/{guid}", fail=True)
 
     # we need to get the confernce_path and the legacy_id from the event
     # "thumbnails_url": "https://static.media.ccc.de/media/congress/2024/66-59022846-b130-581e-a89f-ecf6e7e43940.thumbnails.vtt",
@@ -207,9 +240,24 @@ async def create_or_update_file(
 
     return {"message": "File and data processed"}
 
+@app.get("/api/auth/me", tags=["auth"])
+async def me(claims: dict = Depends(auth_required)):
+    return {"message": "Authenticated", "claims": claims}
+
+
+@app.get("/api/auth/jwt", tags=["auth"])
+async def jwt(bearer: Optional[HTTPAuthorizationCredentials] = Depends(auth_required)):
+    if bearer is not None:
+        token = bearer.credentials
+        claims = verify_auth_token(token)
+        return {"message": "Authenticated", "claims": claims}
+    raise HTTPException(status_code=401, detail="Bearer token required")
 
 def dev():
-    run(reload=True, log_level="debug")
+    try:
+        run(reload=True, log_level="debug")
+    except KeyboardInterrupt:
+        pass
 
 
 def run(reload=False, log_level="info"):

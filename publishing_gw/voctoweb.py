@@ -45,10 +45,13 @@ def graphql(query: str, **variables: dict):
 
     return body.get('data', None)
 
-def get(uri) -> Any:
+def get(uri, fail=False) -> Any:
     response = requests.get(urljoin(VOCTOWEB_URL, uri))
+    if fail:
+        response.raise_for_status()
     if response.status_code != 200:
         print(f"  {response.status_code}\n" + response.text.split("\n")[0])
+        # TODO: why does this not raise an exception?
         return False
     return response.json()
 

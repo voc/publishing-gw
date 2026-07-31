@@ -4,3 +4,14 @@ class config:
     allowed_keys = [
        '34170cc4-0a3d-11e6-823b-6c400891b752',
     ]
+
+   # Optional: enable Bearer token auth via OIDC.
+   # Can also be provided via env vars OIDC_ISSUER, OIDC_AUDIENCE,
+   # OIDC_JWKS_URL, OAUTH_CONFIG_URL.
+   oauth_config_url = "https://sso.c3voc.de/application/o/publishing-gw/.well-known/openid-configuration"
+   oidc_issuer = None
+   oidc_audience = None
+   oidc_jwks_url = None
+   oidc_cache_ttl_seconds = 300
+   oidc_algorithms = ["RS256"]
+   oidc_jwks_ttl_seconds = 300
