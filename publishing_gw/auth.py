@@ -74,7 +74,7 @@ def get_security_schemes() -> dict[str, Any]:
 
 logger = logging.getLogger(__name__)
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 async def auth_required(
     authorization: Optional[str] = Header(None),
