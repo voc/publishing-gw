@@ -66,6 +66,12 @@ class Recording(BaseModel):
     recording_url: str
 
 
+class RelatedEvent(BaseModel):
+    event_id: int
+    event_guid: str
+    weight: int
+
+
 class DetailedEvent(BaseEvent):
     subtitle: str | None
     link: str
@@ -85,7 +91,7 @@ class DetailedEvent(BaseEvent):
     thumbnails_url: str
     frontend_link: str
     url: str
-    related: list[str]
+    related: list[RelatedEvent]
     recordings: list[Recording]
 
     model_config = {
