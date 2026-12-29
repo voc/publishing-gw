@@ -283,7 +283,6 @@ def run(reload=False, log_level="info"):
         port=port,
         log_level=log_level,
         reload=reload,
-        logger=Logger.new(STDOUT),
     )
     setup_logging(config)
     server = uvicorn.Server(config)
