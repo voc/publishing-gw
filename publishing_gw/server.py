@@ -104,16 +104,40 @@ async def root():
 async def get_conference(
     conference: str = Path(example="37c3"),
 ) -> Conference:
-    result = voctoweb.graphql(
-        """query Conference($slug: ID!){
-    	 conference(id: $slug) {
-    		id
-    		title
-    		events:lectures{nodes{guid,slug,title,date,video:videoPreferred{filename}}}
-    	}
-    }""",
-        slug=conference,
-    )["conference"]
+    def get_page(after: str | None):
+        return voctoweb.graphql(
+            """query Conference($slug: ID!, $after: String){
+            	conference(id: $slug) {
+            		id
+            		title
+            		events:lectures(after: $after) {
+                        pageInfo {
+                            hasNextPage
+                            endCursor
+                        }
+                        nodes {
+                            guid
+                            slug
+                            title
+                            date
+                            video: videoPreferred {
+                                filename
+                            }
+                        }
+                    }
+        	    }
+            }""",
+            slug=conference,
+            after=after,
+        )["conference"]
+
+    page = get_page(None)
+    result = page
+
+    while page["events"]["pageInfo"]["hasNextPage"]:
+        page = get_page(page["events"]["pageInfo"]["endCursor"])
+        result["events"]["nodes"].extend(page["events"]["nodes"])
+
 
     if result is None:
         raise HTTPException(status_code=404, detail="Conference not found")
