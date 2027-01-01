@@ -1,32 +1,36 @@
-import os
 import logging
+import os
+import pathlib
+import subprocess
 import tomllib
-from fastapi.encoders import jsonable_encoder
+
 import pydantic
 import uvicorn
-import pathlib
-
 from fastapi import (
     Body,
     Depends,
     FastAPI,
-    Header,
+    File,
+    Form,
     HTTPException,
     Path,
     UploadFile,
-    File,
-    Form,
 )
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.encoders import jsonable_encoder
 from fastapi.openapi.utils import get_openapi
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from requests.exceptions import HTTPError, RequestException
-from typing import Optional
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, TypeAdapter
+from requests.exceptions import HTTPError, RequestException
 
 from publishing_gw import cdn, voctoweb
-from publishing_gw.auth import auth_required, has_write_access, get_security_schemes, init_swagger_ui, verify_auth_token
-from publishing_gw.config import config
+from publishing_gw.auth import (
+    auth_required,
+    get_security_schemes,
+    has_write_access,
+    init_swagger_ui,
+    verify_auth_token,
+)
 from publishing_gw.model import Conference, DetailedEvent
 
 logger = logging.getLogger(__name__)
@@ -275,7 +279,7 @@ async def me(claims: dict = Depends(auth_required)):
 
 
 @app.get("/api/auth/jwt", tags=["auth"])
-async def jwt(bearer: Optional[HTTPAuthorizationCredentials] = Depends(auth_required)):
+async def jwt(bearer: HTTPAuthorizationCredentials | None = Depends(auth_required)):
     if bearer is not None:
         token = bearer.credentials
         claims = verify_auth_token(token)

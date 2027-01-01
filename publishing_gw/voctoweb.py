@@ -62,11 +62,11 @@ def get(uri, fail=False) -> Any:
 
 def key_from_slug(slug: str, cleanup=False):
     try:
-        [conference, local_id, *rest] = slug.split("-")
+        [conference, local_id, *_] = slug.split("-")
         # if local_id is a number, we use camp2023-57136 as key
         if local_id.isdigit():
             return f"{conference}-{local_id}"
-    except:
+    except ValueError:  # slug without a dash
         pass
     # in all other cases we use the full slug as key
     if cleanup:

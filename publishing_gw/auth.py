@@ -1,6 +1,5 @@
 import os
 import time
-import json
 from typing import Any, Optional
 import logging
 
@@ -35,7 +34,6 @@ def init_swagger_ui() -> dict[str, Any]:
 
 def get_security_schemes() -> dict[str, Any]:
     url = auth_config_url()
-    url_base = url.replace('/.well-known/openid-configuration', '')
     
     return {
         "oidc": {

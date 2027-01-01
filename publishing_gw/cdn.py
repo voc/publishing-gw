@@ -41,7 +41,7 @@ def upload_file(file, target):
         print("  uploading {} to {}".format(file.filename, target))
         try:
             sftp.mkdir(path.dirname(target))
-        except:
+        except OSError:  # directory already exists
             pass
         with sftp.open(target, "w", 32768) as fh:
             while True:
@@ -65,7 +65,7 @@ def upload_from_url(url, target):
             print("  uploading {} to {}".format(url, target))
             try:
                 sftp.mkdir(path.dirname(target))
-            except:
+            except OSError:  # directory already exists
                 pass
             with sftp.open(target, "w", 32768) as fh:
                 while True:
