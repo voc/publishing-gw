@@ -15,6 +15,10 @@ debug = False
 dry_run = False
 slow_down = False
 
+class VoctowebError(Exception):
+    """voctoweb rejected a request"""
+
+
 private_api = requests.Session()
 private_api.headers.update(
     {
@@ -78,14 +82,13 @@ def upsert_recording(guid: str, data: dict):
             "recording": {"folder": "", **data},
         })
         if r.status_code not in [200, 201]:
-            print(f"  voctoweb error {r.status_code}:\n" + r.text.split("\n")[0])
             if debug:
                 print(r.text)
             if slow_down:
                 time.sleep(5)
-            if r.status_code == 422:
-                return r.json()
-            return False
+            # first line only, error pages can be long
+            message = r.text.split("\n")[0][:300]
+            raise VoctowebError(f"voctoweb error {r.status_code}: {message}")
         print(
             f"  {'created' if r.status_code == 201 else 'updated'} recording successfully"
         )

@@ -1,8 +1,6 @@
-from logging import Logger
 import os
 import logging
 import tomllib
-from subprocess import STDOUT
 from fastapi.encoders import jsonable_encoder
 import pydantic
 import uvicorn
@@ -22,7 +20,7 @@ from fastapi import (
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.openapi.utils import get_openapi
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from requests.exceptions import HTTPError
+from requests.exceptions import HTTPError, RequestException
 from typing import Optional
 from pydantic import BaseModel, TypeAdapter
 
@@ -250,17 +248,24 @@ async def create_or_update_file(
     )
 
     # add (or update) file to voctoweb
-    r = voctoweb.upsert_recording(
-        guid,
-        {
-            "folder": "",
-            **model.recording.model_dump(),
-            "filename": filename,
-            "mime_type": "text/vtt",
-            "language": model.recording.language,
-            "state": "auto",
-        },
-    )
+    try:
+        voctoweb.upsert_recording(
+            guid,
+            {
+                "folder": "",
+                **model.recording.model_dump(),
+                "filename": filename,
+                "mime_type": "text/vtt",
+                "language": model.recording.language,
+                "state": "auto",
+            },
+        )
+    except (voctoweb.VoctowebError, RequestException) as e:
+        logger.error("could not register %s for event %s: %s", filename, guid, e)
+        raise HTTPException(
+            status_code=502,
+            detail=f"File was uploaded to the CDN, but could not be registered in voctoweb: {e}",
+        ) from e
 
     return {"message": "File and data processed"}
 
