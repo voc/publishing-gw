@@ -36,11 +36,24 @@ from publishing_gw.model import Conference, DetailedEvent
 logger = logging.getLogger(__name__)
 
 def get_version():
-    """Read version from pyproject.toml"""
-    pyproject_path = pathlib.Path(__file__).parent.parent / "pyproject.toml"
-    with open(pyproject_path, "rb") as f:
-        data = tomllib.load(f)
-    return data["tool"]["poetry"]["version"]
+    """Version from pyproject.toml plus the current git commit, e.g. 0.3.0+5348f98"""
+    root = pathlib.Path(__file__).parent.parent
+    with open(root / "pyproject.toml", "rb") as f:
+        version = tomllib.load(f)["tool"]["poetry"]["version"]
+    try:
+        commit = subprocess.run(
+            # only the hash, never a tag name; "-dirty" marks uncommitted changes
+            ["git", "describe", "--always", "--dirty", "--exclude=*"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=5,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.warning("could not read git commit: %s", e)
+        return version
+    return f"{version}+{commit}"
 
 
 app = FastAPI(
