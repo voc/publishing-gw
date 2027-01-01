@@ -75,7 +75,7 @@ class RelatedEvent(BaseModel):
 class DetailedEvent(BaseEvent):
     subtitle: str | None
     link: str
-    description: str
+    description: str | None
     original_language: str
     persons: list[str]
     tags: list[str]

@@ -132,15 +132,13 @@ async def get_conference(
         )["conference"]
 
     page = get_page(None)
+    if page is None:
+        raise HTTPException(status_code=404, detail="Conference not found")
     result = page
 
     while page["events"]["pageInfo"]["hasNextPage"]:
         page = get_page(page["events"]["pageInfo"]["endCursor"])
         result["events"]["nodes"].extend(page["events"]["nodes"])
-
-
-    if result is None:
-        raise HTTPException(status_code=404, detail="Conference not found")
 
     result["events"] = result.get("events", {}).get("nodes", [])
     result["events"] = [event for event in result["events"] if event is not None] # api returns null in some cases at the moment
