@@ -79,18 +79,18 @@ security = HTTPBearer(auto_error=False)
 async def auth_required(
     authorization: Optional[str] = Header(None),
     auth: Optional[HTTPAuthorizationCredentials] = Depends(security),
-    groups: Optional[list[str]] = None
 ):
     api_key = None
 
     if auth is not None:
         token = auth.credentials
         claims = verify_auth_token(token)
-        if "groups" not in claims or not isinstance(claims["groups"], list):
-            if not any(group in config.allowed_groups for group in claims["groups"]) and \
-               not any(group in groups for group in claims["groups"]):
-            
-                raise HTTPException(status_code=403, detail="The provided JWT does not contain required group membership, did you forget to add scope `publishing`?")
+        # which conferences these groups may write to is checked in has_write_access()
+        if not isinstance(claims.get("groups"), list):
+            raise HTTPException(
+                status_code=403,
+                detail="The provided JWT does not contain group memberships, did you forget to add scope `publishing`?",
+            )
         return claims
 
 
